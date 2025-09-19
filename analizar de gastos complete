@@ -1,0 +1,134 @@
+#!/usr/bin/env python3
+# gastos_analizador_puro.py
+# Ejecutar: python gastos_analizador_puro.py
+# Soporta entrada manual y lectura desde CSV (sin librerías externas)
+
+import csv
+from collections import defaultdict
+from pathlib import Path
+from typing import Tuple, Dict
+
+
+def leer_desde_csv(ruta: str) -> Tuple[Dict[str, float], float]:
+    gastos = defaultdict(float)
+    total = 0.0
+    ruta_path = Path(ruta)
+    if not ruta_path.exists():
+        raise FileNotFoundError(f"Archivo no encontrado: {ruta}")
+    with ruta_path.open(newline='', encoding='utf-8') as f:
+        lector = csv.reader(f)
+        for i, fila in enumerate(lector, start=1):
+            if not fila:
+                continue
+            # Permitir filas con formato "categoria,monto" y saltar encabezados si existen
+            if len(fila) < 2:
+                raise ValueError(f"Fila {i} inválida en CSV: {fila}")
+            categoria = str(fila[0]).strip()
+            monto_str = str(fila[1]).strip()
+            try:
+                monto = float(monto_str)
+            except ValueError:
+                raise ValueError(f"Fila {i} monto inválido: {monto_str}")
+            gastos[categoria] += monto
+            total += monto
+    return gastos, total
+
+
+def leer_desde_entrada() -> Tuple[Dict[str, float], float]:
+    print("Ingresa tus gastos en formato: categoria,monto")
+    print("Ejemplo: comida,12000")
+    print("Escribe 'fin' para terminar\n")
+    gastos = defaultdict(float)
+    total = 0.0
+    while True:
+        linea = input("→ ").strip()
+        if not linea:
+            continue
+        if linea.lower() == "fin":
+            break
+        partes = linea.split(",")
+        if len(partes) < 2:
+            print("Formato inválido. Usa: categoria,monto")
+            continue
+        categoria = partes[0].strip()
+        monto_str = ",".join(partes[1:]).strip()  # en caso de comas en el monto (poco probable)
+        try:
+            monto = float(monto_str)
+        except ValueError:
+            print("Monto inválido. Ingresa un número, por ejemplo: 12000 o 12000.50")
+            continue
+        gastos[categoria] += monto
+        total += monto
+    return gastos, total
+
+
+def mostrar_resumen(gastos: Dict[str, float], total: float) -> None:
+    if total == 0:
+        print("\nNo hay gastos registrados.")
+        return
+    print("\n📊 Resumen de gastos:")
+    # Ordenar por monto descendente
+    orden = sorted(gastos.items(), key=lambda x: x[1], reverse=True)
+    for categoria, monto in orden:
+        porcentaje = (monto / total) * 100
+        por_tipo = "⚠️ " if porcentaje > 50 else ""
+        print(f"- {categoria}: ${monto:,.2f} ({porcentaje:.1f}%) {por_tipo}")
+    print(f"\n💰 Total gastado: ${total:,.2f}")
+
+
+def guardar_resumen_txt(ruta: str, gastos: Dict[str, float], total: float) -> None:
+    ruta_path = Path(ruta)
+    with ruta_path.open("w", encoding="utf-8") as f:
+        if total == 0:
+            f.write("No hay gastos registrados.\n")
+            return
+        f.write("Resumen de gastos\n")
+        f.write("-----------------\n")
+        orden = sorted(gastos.items(), key=lambda x: x[1], reverse=True)
+        for categoria, monto in orden:
+            porcentaje = (monto / total) * 100
+            f.write(f"{categoria}: ${monto:,.2f} ({porcentaje:.1f}%)\n")
+        f.write(f"\nTotal: ${total:,.2f}\n")
+
+
+def menu_principal() -> None:
+    print("Analizador de gastos (puro Python)")
+    print("Opciones:")
+    print("1. Ingresar gastos manualmente")
+    print("2. Cargar desde archivo CSV (categoria,monto por fila)")
+    print("3. Salir")
+    opcion = input("Selecciona una opción [1-3]: ").strip()
+    if opcion == "1":
+        gastos, total = leer_desde_entrada()
+        mostrar_resumen(gastos, total)
+        if gastos:
+            guardar = input("\n¿Guardar resumen en texto? (s/n): ").strip().lower()
+            if guardar == "s":
+                nombre = input("Nombre de archivo a guardar (ej. resumen.txt): ").strip()
+                if not nombre:
+                    nombre = "resumen_gastos.txt"
+                guardar_resumen_txt(nombre, gastos, total)
+                print(f"Resumen guardado en {nombre}")
+    elif opcion == "2":
+        ruta = input("Ruta del archivo CSV: ").strip()
+        try:
+            gastos, total = leer_desde_csv(ruta)
+        except Exception as e:
+            print(f"Error al leer CSV: {e}")
+            return
+        mostrar_resumen(gastos, total)
+        guardar = input("\n¿Guardar resumen en texto? (s/n): ").strip().lower()
+        if guardar == "s":
+            nombre = input("Nombre de archivo a guardar (ej. resumen.txt): ").strip()
+            if not nombre:
+                nombre = "resumen_gastos.txt"
+            guardar_resumen_txt(nombre, gastos, total)
+            print(f"Resumen guardado en {nombre}")
+    elif opcion == "3":
+        print("Saliendo.")
+    else:
+        print("Opción inválida.")
+
+
+if __name__ == "__main__":
+    menu_principal()
